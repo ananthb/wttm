@@ -27,8 +27,8 @@
       "tier": 0,
       "audience": ["everyone"],
       "apps": [
-        { "id": "dozer", "title": "Dozer", "description": "Watch", "url": "https://example.com/watch", "icon": "🎞", "audience": ["everyone"] },
-        { "id": "switch", "title": "Switch", "description": "Requests", "url": "https://example.com/requests", "icon": "🔎", "audience": ["everyone"] }
+        { "id": "dozer", "title": "Dozer", "description": "Watch", "url": "https://example.com/watch", "icon": "di:jellyfin", "audience": ["everyone"] },
+        { "id": "switch", "title": "Switch", "description": "Requests", "url": "https://example.com/requests", "icon": "di:overseerr", "audience": ["everyone"] }
       ]
     },
     {
@@ -38,8 +38,8 @@
       "tier": 0,
       "audience": ["everyone"],
       "apps": [
-        { "id": "oracle", "title": "Oracle", "description": "Reading", "url": "https://example.com/read", "icon": "📖", "audience": ["everyone"] },
-        { "id": "keymaker", "title": "Keymaker", "description": "Code", "url": "https://example.com/code", "icon": "⌨", "audience": ["everyone"] }
+        { "id": "oracle", "title": "Oracle", "description": "Reading", "url": "https://example.com/read", "icon": "di:miniflux", "audience": ["everyone"] },
+        { "id": "keymaker", "title": "Keymaker", "description": "Code", "url": "https://example.com/code", "icon": "si:git", "audience": ["everyone"] }
       ]
     },
     {
@@ -49,8 +49,8 @@
       "tier": 1,
       "audience": ["everyone"],
       "apps": [
-        { "id": "tank", "title": "Tank", "description": "Spending", "url": "https://example.com/spend", "icon": "💰", "audience": ["everyone"] },
-        { "id": "seraph", "title": "Seraph", "description": "Passwords", "url": "https://example.com/passwords", "icon": "🔐", "audience": ["everyone"] }
+        { "id": "tank", "title": "Tank", "description": "Spending", "url": "https://example.com/spend", "icon": "di:actual-budget", "audience": ["everyone"] },
+        { "id": "seraph", "title": "Seraph", "description": "Passwords", "url": "https://example.com/passwords", "icon": "di:vaultwarden", "audience": ["everyone"] }
       ]
     },
     {
@@ -60,8 +60,8 @@
       "tier": 1,
       "audience": ["everyone"],
       "apps": [
-        { "id": "mouse", "title": "Mouse", "description": "Recipes", "url": "https://example.com/recipes", "icon": "🍲", "audience": ["everyone"] },
-        { "id": "apoc", "title": "Apoc", "description": "Home", "url": "https://example.com/home", "icon": "🏠", "audience": ["everyone"] }
+        { "id": "mouse", "title": "Mouse", "description": "Recipes", "url": "https://example.com/recipes", "icon": "di:mealie", "audience": ["everyone"] },
+        { "id": "apoc", "title": "Apoc", "description": "Home", "url": "https://example.com/home", "icon": "di:home-assistant", "audience": ["everyone"] }
       ]
     },
     {
@@ -71,8 +71,8 @@
       "tier": 2,
       "audience": ["everyone"],
       "apps": [
-        { "id": "cypher", "title": "Cypher", "description": "Messages", "url": "https://example.com/chat", "icon": "💬", "audience": ["everyone"] },
-        { "id": "trinity", "title": "Trinity", "description": "Photos", "url": "https://example.com/photos", "icon": "📷", "audience": ["everyone"] }
+        { "id": "cypher", "title": "Cypher", "description": "Messages", "url": "https://example.com/chat", "icon": "si:matrix", "audience": ["everyone"] },
+        { "id": "trinity", "title": "Trinity", "description": "Photos", "url": "https://example.com/photos", "icon": "di:immich", "audience": ["everyone"] }
       ]
     }
   ]

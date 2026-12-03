@@ -1,10 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="matrix">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#02060a" />
+    <meta name="theme-color" content="#040907" />
+    <script>
+      (function () {
+        var t = "matrix";
+        try {
+          var s = localStorage.getItem("wttm.theme");
+          if (s === "matrix" || s === "dark" || s === "light") t = s;
+        } catch (e) {}
+        document.documentElement.dataset.theme = t;
+        var colors = { matrix: "#040907", dark: "#0b0f17", light: "#f6f8fa" };
+        var tc = document.querySelector('meta[name="theme-color"]');
+        if (tc) tc.setAttribute("content", colors[t]);
+        var cs = document.querySelector('meta[name="color-scheme"]');
+        if (cs) cs.setAttribute("content", t === "light" ? "light" : "dark");
+      })();
+    </script>
     <title>Welcome To The Matrix</title>
     <meta
       name="description"
@@ -14,7 +29,12 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="boot-loading" aria-live="polite">
+        <span class="boot-dot" aria-hidden="true"></span>
+        <span>Loading…</span>
+      </div>
+    </div>
     <script src="/elm.js" defer></script>
     <script src="/app.js" defer></script>
   </body>

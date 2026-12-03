@@ -98,13 +98,38 @@ dead-ahead until you sign in.
 Not everyone wants a first-person scene. `?flat=1`, a browser without WebGL, or
 the **Simple view** button shows an accessible, keyboard-navigable board of the
 same links: groups side by side while there is room and one below the other when
-there is not, cards that expand to show their description, and each app's own
-favicon (overridable with a `favicon` on the catalog entry). **Enter the Matrix**
+there is not, full-card links with visible descriptions, and live filtering
+(press `/` to focus the filter input, `Esc` to clear). **Enter the Matrix**
 switches back, and the choice is remembered on the device.
 
-The simple view's background is a Matrix rain effect. A site sets the default
-with `matrixRain` in the catalog; each device can turn it off in the settings
-panel, and a visitor whose system asks for reduced motion never sees it.
+### Themes & Matrix rain
+
+The settings menu (`⚙`) switches between three themes, persisted in
+`localStorage` (`wttm.theme`):
+
+- **Matrix** (default): obsidian emerald-tinted glass cards over the falling
+  glyph rain.
+- **Dark**: a clean slate dark dashboard with no rain.
+- **Light**: a crisp daylight dashboard with no rain.
+
+A site sets the default rain behavior with `matrixRain` in the catalog; each
+device can toggle it in the settings panel when using the Matrix theme, and a
+visitor whose system asks for reduced motion never sees it.
+
+### Icons
+
+Each app's `icon` (or optional `favicon`) accepts an emoji, a direct `http://`
+or `https://` image URL, or an icon pack slug:
+
+| prefix | source |
+|---|---|
+| `di:<slug>` | [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (`svg/<slug>.svg`) |
+| `sh:<slug>` | [selfh.st/icons](https://github.com/selfhst/icons) (`svg/<slug>.svg`) |
+| `si:<slug>` | [Simple Icons](https://simpleicons.org/) (`cdn.simpleicons.org/<slug>`) |
+
+Emoji icons also attempt to load the target origin's `/favicon.ico` (skipping
+local/private hosts) and fall back to the emoji or the app's initial if an image
+fails to load.
 
 ## License
 

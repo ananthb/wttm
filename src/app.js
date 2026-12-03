@@ -13,6 +13,13 @@ function hasWebGL() {
   }
 }
 
+const VALID_THEMES = new Set(["matrix", "dark", "light"]);
+const THEME_COLORS = {
+  matrix: "#040907",
+  dark: "#0b0f17",
+  light: "#f6f8fa",
+};
+
 const params = new URLSearchParams(location.search);
 const touch = "ontouchstart" in window || (navigator.maxTouchPoints ?? 0) > 0;
 const reducedMotion =
@@ -33,6 +40,18 @@ function resolveFlat(serverDefault) {
   return serverDefault === "flat";
 }
 
+function resolveTheme() {
+  const fromQuery = params.get("theme");
+  if (fromQuery && VALID_THEMES.has(fromQuery)) return fromQuery;
+  try {
+    const stored = localStorage.getItem("wttm.theme");
+    if (stored && VALID_THEMES.has(stored)) return stored;
+  } catch {
+    /* ignore */
+  }
+  return "matrix";
+}
+
 // The site default, then the device's remembered choice. Reduced motion does not
 // change the stored preference; it only stops the rain from rendering.
 function resolveRain(siteOn) {
@@ -47,21 +66,37 @@ function resolveRain(siteOn) {
   return true;
 }
 
+let currentTheme = resolveTheme();
 let rainDesired = false;
 let rainInstance = null;
 let rainCanvas = null;
 
-// The rain stays out of these so the text over it stays readable.
-function flatOccluders() {
-  return document.querySelectorAll(
-    ".flat .hud, .flat .settings, .flat .card, .flat .flat-category h2"
-  );
+function applyThemeDom(theme) {
+  const safe = VALID_THEMES.has(theme) ? theme : "matrix";
+  currentTheme = safe;
+  document.documentElement.dataset.theme = safe;
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.setAttribute("content", THEME_COLORS[safe]);
+  const cs = document.querySelector('meta[name="color-scheme"]');
+  if (cs) cs.setAttribute("content", safe === "light" ? "light" : "dark");
 }
 
-// Start, stop or move the rain to match the current flat view and settings.
+function setTheme(theme) {
+  const safe = VALID_THEMES.has(theme) ? theme : "matrix";
+  applyThemeDom(safe);
+  try {
+    localStorage.setItem("wttm.theme", safe);
+  } catch {
+    /* ignore */
+  }
+  applyRain();
+}
+
+// Start, stop or move the rain to match the current flat view, theme and settings.
 function applyRain() {
   const canvas = document.querySelector(".flat .rain");
-  const on = rainDesired && !reducedMotion && !!canvas;
+  const on =
+    currentTheme === "matrix" && rainDesired && !reducedMotion && !!canvas;
   if (!on) {
     if (rainInstance) {
       rainInstance.stop();
@@ -72,7 +107,7 @@ function applyRain() {
   }
   if (rainInstance && rainCanvas === canvas) return;
   if (rainInstance) rainInstance.stop();
-  rainInstance = matrixRain(canvas, { occluders: flatOccluders });
+  rainInstance = matrixRain(canvas);
   rainCanvas = canvas;
 }
 
@@ -108,6 +143,28 @@ document.addEventListener("wttm", (event) => {
   if (app) app.ports.fromScene.send(event.detail);
 });
 
+// Press "/" in Simple view to focus the filter input without typing a slash.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+  const active = document.activeElement;
+  if (
+    active &&
+    (active.tagName === "INPUT" ||
+      active.tagName === "TEXTAREA" ||
+      active.tagName === "SELECT" ||
+      active.isContentEditable)
+  ) {
+    return;
+  }
+  const search = document.getElementById("flat-search");
+  if (search) {
+    event.preventDefault();
+    search.focus();
+  }
+});
+
 async function fetchCatalog() {
   // /api/me returns the public catalog when anonymous and the personal one when
   // the Access cookie verifies, so one call covers both. The static example is a
@@ -141,7 +198,20 @@ function setupGyro() {
   }
 }
 
+function syncLoadedIcons() {
+  for (const img of document.querySelectorAll(
+    ".card-favicon:not(.loaded):not(.failed)"
+  )) {
+    if (img.complete && img.naturalWidth > 0) {
+      img.classList.add("loaded");
+      img.parentElement?.classList.add("icon-loaded");
+    }
+  }
+}
+
 async function boot() {
+  applyThemeDom(currentTheme);
+
   const webgl = hasWebGL();
   const catalog = await fetchCatalog();
   const flat = !webgl || resolveFlat(catalog?.defaultView);
@@ -158,6 +228,7 @@ async function boot() {
       reducedMotion,
       rain: resolveRain(rainEnabled),
       rainEnabled,
+      theme: currentTheme,
     },
   });
 
@@ -169,6 +240,7 @@ async function boot() {
     window.location.href = url;
   });
   app.ports.setMode.subscribe((mode) => {
+    if (mode === "flat") pending.length = 0;
     try {
       localStorage.setItem("wttm.mode", mode);
     } catch {
@@ -177,6 +249,7 @@ async function boot() {
   });
   app.ports.enableGyro.subscribe(setupGyro);
   app.ports.setRain.subscribe(setRain);
+  app.ports.setTheme.subscribe(setTheme);
 
   const flush = () => {
     const scene = sceneEl();
@@ -184,26 +257,42 @@ async function boot() {
       for (const msg of pending.splice(0)) scene.send(msg);
     }
   };
+  const root = document.getElementById("app") || document.body;
   new MutationObserver(() => {
     flush();
     applyRain();
-  }).observe(document.getElementById("app"), {
+    syncLoadedIcons();
+  }).observe(root, {
     childList: true,
     subtree: true,
     attributes: true,
   });
   flush();
   applyRain();
+  syncLoadedIcons();
 }
 
-// A favicon that will not load falls back to the emoji underneath. Image error
-// events do not bubble, so listen in the capture phase.
+// Mark icons as loaded so transparent SVGs don't show the fallback underneath;
+// a failed image hides itself so the emoji or initial fallback stays visible.
+document.addEventListener(
+  "load",
+  (event) => {
+    const img = event.target;
+    if (img && img.tagName === "IMG" && img.classList.contains("card-favicon")) {
+      img.classList.add("loaded");
+      img.parentElement?.classList.add("icon-loaded");
+    }
+  },
+  true
+);
+
 document.addEventListener(
   "error",
   (event) => {
     const img = event.target;
     if (img && img.tagName === "IMG" && img.classList.contains("card-favicon")) {
       img.classList.add("failed");
+      img.parentElement?.classList.remove("icon-loaded");
     }
   },
   true

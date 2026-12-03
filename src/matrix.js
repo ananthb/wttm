@@ -4,10 +4,11 @@
 const GLYPHS =
   "ｦｧｨｩｪｫｬｭｮｯｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789";
 
-const SPEED = 0.3; // rows per frame; a glyph appears only as its column advances
-const FADE = 0.07; // trail persistence
+const SPEED = 0.55; // rows per throttled frame; a glyph appears only as its column advances
+const FADE = 0.08; // trail persistence
+const FRAME_MS = 1000 / 30; // ~30fps throttle
 
-export function matrixRain(canvas, { occluders } = {}) {
+export function matrixRain(canvas) {
   const ctx = canvas.getContext("2d");
   const fontSize = 16;
   let columns = 0;
@@ -15,6 +16,8 @@ export function matrixRain(canvas, { occluders } = {}) {
   let acc = [];
   let dpr = 1;
   let raf = 0;
+  let lastFrame = 0;
+  let stopped = false;
 
   const resize = () => {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -25,33 +28,18 @@ export function matrixRain(canvas, { occluders } = {}) {
     acc = new Array(columns).fill(0);
   };
 
-  // Erase the rain under whatever the reader is meant to read, so the glyphs
-  // stay in the gutters and around the boxes rather than behind them.
-  const clearOccluders = () => {
-    if (!occluders) return;
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const sx = canvas.width / rect.width;
-    const sy = canvas.height / rect.height;
-    for (const el of occluders()) {
-      const r = el.getBoundingClientRect();
-      if (!r.width || !r.height) continue;
-      const pad = 3;
-      ctx.clearRect(
-        (r.left - rect.left - pad) * sx,
-        (r.top - rect.top - pad) * sy,
-        (r.width + pad * 2) * sx,
-        (r.height + pad * 2) * sy
-      );
-    }
-  };
+  const draw = (now) => {
+    if (stopped) return;
+    raf = requestAnimationFrame(draw);
+    if (now - lastFrame < FRAME_MS) return;
+    lastFrame = now;
 
-  const draw = () => {
-    ctx.fillStyle = `rgba(2, 6, 10, ${FADE})`;
+    ctx.fillStyle = `rgba(4, 9, 7, ${FADE})`;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.font = `${fontSize * dpr}px monospace`;
     ctx.textBaseline = "top";
     const row = fontSize * dpr;
+
     for (let c = 0; c < columns; c++) {
       acc[c] += SPEED;
       if (acc[c] < 1) continue;
@@ -63,23 +51,38 @@ export function matrixRain(canvas, { occluders } = {}) {
         drops[c] = 0;
         continue;
       }
-      ctx.fillStyle = "#dcffeb";
+      ctx.fillStyle = "#c8fae0";
       ctx.fillText(GLYPHS[(Math.random() * GLYPHS.length) | 0], x, y);
-      ctx.fillStyle = "#4dff9e";
+      ctx.fillStyle = "#34d399";
       ctx.fillText(GLYPHS[(Math.random() * GLYPHS.length) | 0], x, y - row);
     }
-    clearOccluders();
-    raf = requestAnimationFrame(draw);
+  };
+
+  const onVisibility = () => {
+    if (stopped) return;
+    if (document.hidden) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    } else if (!raf) {
+      lastFrame = 0;
+      raf = requestAnimationFrame(draw);
+    }
   };
 
   resize();
   window.addEventListener("resize", resize);
-  raf = requestAnimationFrame(draw);
+  document.addEventListener("visibilitychange", onVisibility);
+  if (!document.hidden) {
+    raf = requestAnimationFrame(draw);
+  }
 
   return {
     stop() {
+      stopped = true;
       cancelAnimationFrame(raf);
+      raf = 0;
       window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", onVisibility);
     },
   };
 }

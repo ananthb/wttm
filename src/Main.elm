@@ -1,9 +1,10 @@
 port module Main exposing (main)
 
 import Browser
+import Browser.Events
 import Html exposing (Html, a, button, div, h1, h2, img, input, kbd, label, li, p, section, span, text, ul)
-import Html.Attributes exposing (alt, attribute, checked, class, disabled, href, rel, src, target, type_)
-import Html.Events exposing (on, onClick, onCheck)
+import Html.Attributes exposing (alt, attribute, autocomplete, checked, class, disabled, href, id, placeholder, rel, spellcheck, src, target, type_, value)
+import Html.Events exposing (on, onCheck, onClick, onInput)
 import Json.Decode as D
 import Json.Encode as E
 import Time
@@ -30,6 +31,9 @@ port enableGyro : String -> Cmd msg
 port setRain : Bool -> Cmd msg
 
 
+port setTheme : String -> Cmd msg
+
+
 
 -- Model
 
@@ -44,6 +48,12 @@ type Phase
 type Mode
     = ThreeD
     | Flat
+
+
+type Theme
+    = Matrix
+    | Dark
+    | Light
 
 
 type Status
@@ -90,6 +100,7 @@ type alias Flags =
     , reducedMotion : Bool
     , rain : Bool
     , rainEnabled : Bool
+    , theme : String
     }
 
 
@@ -97,6 +108,7 @@ type alias Model =
     { status : Status
     , phase : Phase
     , mode : Mode
+    , theme : Theme
     , touch : Bool
     , sceneOverride : Maybe String
     , idle : Int
@@ -107,7 +119,7 @@ type alias Model =
     , rain : Bool
     , rainEnabled : Bool
     , settingsOpen : Bool
-    , expanded : List String
+    , query : String
     }
 
 
@@ -132,7 +144,13 @@ init flags =
         model =
             { status = status
             , phase = Attract
-            , mode = if flags.flat || not flags.webgl then Flat else ThreeD
+            , mode =
+                if flags.flat || not flags.webgl then
+                    Flat
+
+                else
+                    ThreeD
+            , theme = themeFromString flags.theme
             , touch = flags.touch
             , sceneOverride = flags.scene
             , idle = 0
@@ -143,7 +161,7 @@ init flags =
             , rain = flags.rain
             , rainEnabled = flags.rainEnabled
             , settingsOpen = False
-            , expanded = []
+            , query = ""
             }
     in
     ( model
@@ -156,6 +174,32 @@ init flags =
     )
 
 
+themeFromString : String -> Theme
+themeFromString raw =
+    case raw of
+        "dark" ->
+            Dark
+
+        "light" ->
+            Light
+
+        _ ->
+            Matrix
+
+
+themeToString : Theme -> String
+themeToString theme =
+    case theme of
+        Matrix ->
+            "matrix"
+
+        Dark ->
+            "dark"
+
+        Light ->
+            "light"
+
+
 
 -- Update
 
@@ -164,9 +208,13 @@ type Msg
     = Scene D.Value
     | Tick
     | ToggleMode
-    | ToggleApp String
     | ToggleSettings
+    | CloseSettings
+    | SetTheme Theme
     | ToggleRain
+    | SetQuery String
+    | ClearQuery
+    | EscapePressed
     | DismissBlue
     | Touch String Bool
     | EnableGyro
@@ -175,14 +223,17 @@ type Msg
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case msg of
-        ToggleApp id ->
-            ( { model | expanded = toggleMember id model.expanded }, Cmd.none )
-
         ToggleSettings ->
             ( { model | settingsOpen = not model.settingsOpen }, Cmd.none )
 
+        CloseSettings ->
+            ( { model | settingsOpen = False }, Cmd.none )
+
+        SetTheme next ->
+            ( { model | theme = next }, setTheme (themeToString next) )
+
         ToggleRain ->
-            if model.rainEnabled && not model.reducedMotion then
+            if model.rainEnabled && not model.reducedMotion && model.theme == Matrix then
                 let
                     next =
                         not model.rain
@@ -192,18 +243,53 @@ update msg model =
             else
                 ( model, Cmd.none )
 
+        SetQuery q ->
+            ( { model | query = q }, Cmd.none )
+
+        ClearQuery ->
+            ( { model | query = "" }, Cmd.none )
+
+        EscapePressed ->
+            if model.mode == Flat then
+                if model.settingsOpen then
+                    ( { model | settingsOpen = False }, Cmd.none )
+
+                else if not (String.isEmpty model.query) then
+                    ( { model | query = "" }, Cmd.none )
+
+                else
+                    ( model, Cmd.none )
+
+            else
+                ( model, Cmd.none )
+
         ToggleMode ->
             case model.mode of
                 ThreeD ->
-                    ( { model | mode = Flat }, setMode "flat" )
+                    ( { model | mode = Flat, settingsOpen = False }, setMode "flat" )
 
                 Flat ->
-                    ( { model | mode = ThreeD }
+                    ( { model | mode = ThreeD, settingsOpen = False }
                     , Cmd.batch
                         (setMode "three"
                             :: (case model.status of
                                     Ready catalog ->
-                                        toScene (encodeCatalog catalog) :: sceneCmd model catalog
+                                        let
+                                            baseCmds =
+                                                toScene (encodeCatalog catalog) :: sceneCmd model catalog
+
+                                            enterCmds =
+                                                case model.phase of
+                                                    Inside ->
+                                                        [ toScene encodeEnterInstant ]
+
+                                                    Entering ->
+                                                        [ toScene encodeEnterInstant ]
+
+                                                    _ ->
+                                                        []
+                                        in
+                                        baseCmds ++ enterCmds
 
                                     _ ->
                                         []
@@ -227,7 +313,12 @@ update msg model =
                 | idle = idle
                 , hintMove = hint
                 , noteTtl = noteTtl
-                , note = if noteTtl == 0 then Nothing else model.note
+                , note =
+                    if noteTtl == 0 then
+                        Nothing
+
+                    else
+                        model.note
               }
             , Cmd.none
             )
@@ -272,8 +363,8 @@ handleScene event model =
         Pill _ ->
             ( model, Cmd.none )
 
-        Open id ->
-            ( model, openApp id model )
+        Open appId ->
+            ( model, openApp appId model )
 
         Login ->
             ( model, navigate "/login" )
@@ -302,18 +393,17 @@ toSceneE kind =
     E.object [ ( "type", E.string kind ) ]
 
 
-toggleMember : String -> List String -> List String
-toggleMember id list =
-    if List.member id list then
-        List.filter (\x -> x /= id) list
-
-    else
-        id :: list
+encodeEnterInstant : E.Value
+encodeEnterInstant =
+    E.object
+        [ ( "type", E.string "enter" )
+        , ( "instant", E.bool True )
+        ]
 
 
 effectiveRain : Model -> Bool
 effectiveRain model =
-    model.rain && not model.reducedMotion
+    model.rain && not model.reducedMotion && model.theme == Matrix
 
 
 loggedIn : Model -> Bool
@@ -330,11 +420,11 @@ sceneCmd : Model -> Catalog -> List (Cmd Msg)
 sceneCmd model catalog =
     toScene (encodeAuth model)
         :: (case ( model.sceneOverride, catalog.scene ) of
-                ( Just id, _ ) ->
-                    [ toScene (encodeScene id) ]
+                ( Just sceneId, _ ) ->
+                    [ toScene (encodeScene sceneId) ]
 
-                ( Nothing, Just id ) ->
-                    [ toScene (encodeScene id) ]
+                ( Nothing, Just sceneId ) ->
+                    [ toScene (encodeScene sceneId) ]
 
                 _ ->
                     []
@@ -342,12 +432,12 @@ sceneCmd model catalog =
 
 
 openApp : String -> Model -> Cmd Msg
-openApp id model =
+openApp appId model =
     case model.status of
         Ready catalog ->
             catalog.categories
                 |> List.concatMap .apps
-                |> List.filter (\app -> app.id == id)
+                |> List.filter (\app -> app.id == appId)
                 |> List.head
                 |> Maybe.map (\app -> openUrl app.url)
                 |> Maybe.withDefault Cmd.none
@@ -361,11 +451,29 @@ openApp id model =
 
 
 subscriptions : Model -> Sub Msg
-subscriptions _ =
+subscriptions model =
     Sub.batch
         [ fromScene Scene
         , Time.every 1000 (\_ -> Tick)
+        , if model.mode == Flat then
+            Browser.Events.onKeyDown escapeDecoder
+
+          else
+            Sub.none
         ]
+
+
+escapeDecoder : D.Decoder Msg
+escapeDecoder =
+    D.field "key" D.string
+        |> D.andThen
+            (\key ->
+                if key == "Escape" then
+                    D.succeed EscapePressed
+
+                else
+                    D.fail "ignore"
+            )
 
 
 
@@ -401,7 +509,7 @@ viewOverlay model =
 
 viewToggle : Model -> Html Msg
 viewToggle model =
-    button [ class "toggle", onClick ToggleMode ]
+    button [ class "toggle", type_ "button", onClick ToggleMode ]
         [ text
             (case model.mode of
                 Flat ->
@@ -452,10 +560,10 @@ viewHud model =
                 Ready catalog ->
                     catalog.email
                         |> Maybe.map (\email -> span [ class "who" ] [ text ("signed in as " ++ email) ])
-                        |> Maybe.withDefault (span [ class "who" ] [])
+                        |> Maybe.withDefault (text "")
 
                 _ ->
-                    span [ class "who" ] []
+                    text ""
     in
     div [ class "hud" ]
         [ h1 [] [ text title ]
@@ -489,7 +597,7 @@ viewFooter model =
             div [ class "footer" ]
                 [ div [ class "keys" ]
                     [ span [] [ text "choose a pill to wake up" ] ]
-                , viewColophon model
+                , viewColophon True model
                 ]
 
         _ ->
@@ -513,17 +621,23 @@ viewFooter model =
                         , span [] [ kbd [] [ text "Esc" ], text " release" ]
                         ]
                     )
-                , viewColophon model
+                , viewColophon True model
                 ]
 
 
-viewColophon : Model -> Html Msg
-viewColophon model =
+viewColophon : Bool -> Model -> Html Msg
+viewColophon showAuth model =
     div [ class "colophon" ]
-        [ a [ class "brand", href "https://github.com/ananthb/wttm" ] [ text "wttm" ]
-        , a [ class "license", href "https://github.com/ananthb/wttm/blob/main/LICENSE" ] [ text "AGPL-3.0" ]
-        , viewAuth model
-        ]
+        ([ a [ class "brand", href "https://github.com/ananthb/wttm", target "_blank", rel "noopener noreferrer" ] [ text "wttm" ]
+         , a [ class "license", href "https://github.com/ananthb/wttm/blob/main/LICENSE", target "_blank", rel "noopener noreferrer" ] [ text "AGPL-3.0" ]
+         ]
+            ++ (if showAuth then
+                    [ viewAuth model ]
+
+                else
+                    []
+               )
+        )
 
 
 viewAuth : Model -> Html Msg
@@ -540,18 +654,18 @@ viewTouch model =
     if model.touch && model.mode == ThreeD && (model.phase == Entering || model.phase == Inside) then
         div [ class "touch" ]
             [ button
-                [ class "pad up", onPointer "pointerdown" (Touch "KeyW" True), onPointer "pointerup" (Touch "KeyW" False), onPointer "pointerleave" (Touch "KeyW" False), onPointer "pointercancel" (Touch "KeyW" False) ]
+                [ class "pad up", type_ "button", onPointer "pointerdown" (Touch "KeyW" True), onPointer "pointerup" (Touch "KeyW" False), onPointer "pointerleave" (Touch "KeyW" False), onPointer "pointercancel" (Touch "KeyW" False) ]
                 [ text "▲" ]
             , button
-                [ class "pad left", onPointer "pointerdown" (Touch "KeyA" True), onPointer "pointerup" (Touch "KeyA" False), onPointer "pointerleave" (Touch "KeyA" False), onPointer "pointercancel" (Touch "KeyA" False) ]
+                [ class "pad left", type_ "button", onPointer "pointerdown" (Touch "KeyA" True), onPointer "pointerup" (Touch "KeyA" False), onPointer "pointerleave" (Touch "KeyA" False), onPointer "pointercancel" (Touch "KeyA" False) ]
                 [ text "◀" ]
             , button
-                [ class "pad right", onPointer "pointerdown" (Touch "KeyD" True), onPointer "pointerup" (Touch "KeyD" False), onPointer "pointerleave" (Touch "KeyD" False), onPointer "pointercancel" (Touch "KeyD" False) ]
+                [ class "pad right", type_ "button", onPointer "pointerdown" (Touch "KeyD" True), onPointer "pointerup" (Touch "KeyD" False), onPointer "pointerleave" (Touch "KeyD" False), onPointer "pointercancel" (Touch "KeyD" False) ]
                 [ text "▶" ]
             , button
-                [ class "pad down", onPointer "pointerdown" (Touch "KeyS" True), onPointer "pointerup" (Touch "KeyS" False), onPointer "pointerleave" (Touch "KeyS" False), onPointer "pointercancel" (Touch "KeyS" False) ]
+                [ class "pad down", type_ "button", onPointer "pointerdown" (Touch "KeyS" True), onPointer "pointerup" (Touch "KeyS" False), onPointer "pointerleave" (Touch "KeyS" False), onPointer "pointercancel" (Touch "KeyS" False) ]
                 [ text "▼" ]
-            , button [ class "gyro", onClick EnableGyro ] [ text "enable tilt" ]
+            , button [ class "gyro", type_ "button", onClick EnableGyro ] [ text "enable tilt" ]
             ]
 
     else
@@ -574,7 +688,7 @@ viewBlue model =
                         [ text
                             "You wake up in your bed and believe whatever you want to believe. Ignorance is bliss."
                         ]
-                    , button [ onClick DismissBlue ] [ text "Take the red pill" ]
+                    , button [ type_ "button", onClick DismissBlue ] [ text "Take the red pill" ]
                     ]
                 ]
 
@@ -585,7 +699,11 @@ viewBlue model =
 viewFlat : Model -> Html Msg
 viewFlat model =
     div [ class "flat" ]
-        [ Html.node "canvas" [ class "rain" ] []
+        [ if model.theme == Matrix then
+            Html.node "canvas" [ class "rain", attribute "aria-hidden" "true" ] []
+
+          else
+            text ""
         , div [ class "flat-inner" ]
             [ div [ class "flat-head" ]
                 [ viewHud model
@@ -595,17 +713,64 @@ viewFlat model =
                     , viewToggle model
                     ]
                 ]
+            , viewSearchBar model
             , viewStatus model
             , viewFlatBody model
-            , div [ class "flat-footer" ] [ viewColophon model ]
+            , div [ class "flat-footer" ] [ viewColophon False model ]
             ]
         ]
+
+
+viewSearchBar : Model -> Html Msg
+viewSearchBar model =
+    case model.status of
+        Ready catalog ->
+            if List.isEmpty catalog.categories then
+                text ""
+
+            else
+                div [ class "search-bar" ]
+                    [ div [ class "search-wrap" ]
+                        [ span [ class "search-icon", attribute "aria-hidden" "true" ] [ text "⌕" ]
+                        , input
+                            [ id "flat-search"
+                            , class "search-input"
+                            , type_ "search"
+                            , placeholder "Filter apps, descriptions, or groups…"
+                            , value model.query
+                            , onInput SetQuery
+                            , autocomplete False
+                            , spellcheck False
+                            , attribute "aria-label" "Filter apps"
+                            ]
+                            []
+                        , if String.isEmpty model.query then
+                            kbd [ class "search-kbd", attribute "aria-hidden" "true" ] [ text "/" ]
+
+                          else
+                            button
+                                [ class "search-clear"
+                                , type_ "button"
+                                , onClick ClearQuery
+                                , attribute "aria-label" "Clear filter"
+                                ]
+                                [ text "×" ]
+                        ]
+                    ]
+
+        _ ->
+            text ""
 
 
 viewSettingsMenu : Model -> Html Msg
 viewSettingsMenu model =
     div [ class "settings-wrap" ]
         [ viewSettingsButton model
+        , if model.settingsOpen then
+            div [ class "settings-backdrop", onClick CloseSettings ] []
+
+          else
+            text ""
         , viewSettings model
         ]
 
@@ -614,9 +779,16 @@ viewSettingsButton : Model -> Html Msg
 viewSettingsButton model =
     button
         [ class "settings-button"
+        , type_ "button"
         , onClick ToggleSettings
         , attribute "aria-label" "Settings"
-        , attribute "aria-expanded" (if model.settingsOpen then "true" else "false")
+        , attribute "aria-expanded"
+            (if model.settingsOpen then
+                "true"
+
+             else
+                "false"
+            )
         ]
         [ text "⚙" ]
 
@@ -627,17 +799,30 @@ viewSettings model =
         text ""
 
     else
-        div [ class "settings" ]
-            [ if model.rainEnabled then
+        div
+            [ class "settings"
+            , attribute "role" "dialog"
+            , attribute "aria-label" "Display settings"
+            ]
+            [ div [ class "setting-group" ]
+                [ span [ class "setting-label" ] [ text "Theme" ]
+                , div [ class "theme-switcher", attribute "role" "group", attribute "aria-label" "Theme" ]
+                    [ viewThemeOption model Matrix "Matrix"
+                    , viewThemeOption model Dark "Dark"
+                    , viewThemeOption model Light "Light"
+                    ]
+                ]
+            , div [ class "setting-divider" ] []
+            , if model.rainEnabled then
                 label [ class "setting" ]
                     [ input
                         [ type_ "checkbox"
                         , checked (effectiveRain model)
-                        , disabled model.reducedMotion
+                        , disabled (model.reducedMotion || model.theme /= Matrix)
                         , onCheck (\_ -> ToggleRain)
                         ]
                         []
-                    , text "Matrix rain"
+                    , span [] [ text "Matrix rain" ]
                     ]
 
               else
@@ -645,134 +830,266 @@ viewSettings model =
             , if model.reducedMotion then
                 p [ class "setting-hint" ] [ text "Off: your system asks for reduced motion." ]
 
+              else if model.rainEnabled && model.theme /= Matrix then
+                p [ class "setting-hint" ] [ text "Available in Matrix theme." ]
+
               else
                 text ""
             ]
+
+
+viewThemeOption : Model -> Theme -> String -> Html Msg
+viewThemeOption model targetTheme labelText =
+    let
+        active =
+            model.theme == targetTheme
+    in
+    button
+        [ class
+            (if active then
+                "theme-option active"
+
+             else
+                "theme-option"
+            )
+        , type_ "button"
+        , onClick (SetTheme targetTheme)
+        , attribute "aria-pressed"
+            (if active then
+                "true"
+
+             else
+                "false"
+            )
+        ]
+        [ text labelText ]
 
 
 viewFlatBody : Model -> Html Msg
 viewFlatBody model =
     case model.status of
         Ready catalog ->
-            div [ class "flat-catalog" ] (List.map (viewFlatCategory model) catalog.categories)
+            let
+                trimmed =
+                    String.trim model.query
+
+                filtered =
+                    filterCategories trimmed catalog.categories
+            in
+            if List.isEmpty filtered && not (String.isEmpty trimmed) then
+                div [ class "flat-empty" ]
+                    [ p [] [ text ("No apps match \"" ++ trimmed ++ "\".") ]
+                    , button [ class "empty-clear", type_ "button", onClick ClearQuery ] [ text "Clear filter" ]
+                    ]
+
+            else
+                div [ class "flat-catalog" ] (List.map viewFlatCategory filtered)
 
         _ ->
             text ""
 
 
-viewFlatCategory : Model -> Category -> Html Msg
-viewFlatCategory model category =
-    section [ class "flat-category" ]
-        [ h2 [] [ text category.label ]
-        , ul [] (List.map (viewAppCard model) category.apps)
-        ]
-
-
-viewAppCard : Model -> App -> Html Msg
-viewAppCard model app =
+filterCategories : String -> List Category -> List Category
+filterCategories rawQuery categories =
     let
-        expanded =
-            List.member app.id model.expanded
-
-        hasDesc =
-            not (String.isEmpty app.description)
+        q =
+            String.toLower (String.trim rawQuery)
     in
-    li [ class ("card" ++ (if expanded then " expanded" else "")) ]
-        [ div [ class "card-head" ]
-            [ span [ class "card-icon" ]
-                [ span [ class "card-emoji" ] [ text (emojiFor app) ]
-                , faviconImg app
-                ]
-            , a
-                [ class "card-title"
-                , href app.url
-                , target "_blank"
-                , rel "noopener noreferrer"
-                ]
-                [ text app.title ]
-            , if hasDesc then
-                button
-                    [ class "card-toggle"
-                    , onClick (ToggleApp app.id)
-                    , attribute "aria-expanded" (if expanded then "true" else "false")
-                    , attribute "aria-label"
-                        (if expanded then
-                            "Hide description"
-
-                         else
-                            "Show description"
-                        )
-                    ]
-                    [ text
-                        (if expanded then
-                            "▾"
-
-                         else
-                            "▸"
-                        )
-                    ]
-
-              else
-                text ""
-            ]
-        , if hasDesc then
-            div [ class "card-body" ]
-                [ p [] [ text app.description ]
-                , a
-                    [ class "card-open"
-                    , href app.url
-                    , target "_blank"
-                    , rel "noopener noreferrer"
-                    ]
-                    [ text ("Open " ++ app.title) ]
-                ]
-
-          else
-            text ""
-        ]
-
-
-emojiFor : App -> String
-emojiFor app =
-    if String.startsWith "http" app.icon then
-        ""
+    if String.isEmpty q then
+        categories
 
     else
-        app.icon
-
-
-faviconImg : App -> Html Msg
-faviconImg app =
-    let
-        source =
-            if not (String.isEmpty app.favicon) then
-                app.favicon
-
-            else if String.startsWith "http" app.icon then
-                app.icon
-
-            else
-                let
-                    host =
-                        hostOf app.url
-                in
-                if String.isEmpty host || localHost host then
-                    ""
+        List.filterMap
+            (\category ->
+                if String.contains q (String.toLower category.label) then
+                    Just category
 
                 else
-                    originOf app.url ++ "/favicon.ico"
+                    let
+                        matchedApps =
+                            List.filter (appMatches q) category.apps
+                    in
+                    if List.isEmpty matchedApps then
+                        Nothing
+
+                    else
+                        Just { category | apps = matchedApps }
+            )
+            categories
+
+
+appMatches : String -> App -> Bool
+appMatches q app =
+    String.contains q (String.toLower app.title)
+        || String.contains q (String.toLower app.description)
+
+
+viewFlatCategory : Category -> Html Msg
+viewFlatCategory category =
+    section [ class "flat-category" ]
+        [ div [ class "category-head" ]
+            [ div [ class "category-title" ]
+                [ if String.isEmpty category.icon then
+                    text ""
+
+                  else
+                    span [ class "category-icon", attribute "aria-hidden" "true" ] [ text category.icon ]
+                , h2 [] [ text category.label ]
+                ]
+            , span [ class "category-count" ] [ text (String.fromInt (List.length category.apps)) ]
+            ]
+        , ul [] (List.map viewAppCard category.apps)
+        ]
+
+
+viewAppCard : App -> Html Msg
+viewAppCard app =
+    li [ class "card" ]
+        [ a
+            [ class "card-link"
+            , href app.url
+            , target "_blank"
+            , rel "noopener noreferrer"
+            ]
+            [ viewCardIcon app
+            , div [ class "card-content" ]
+                [ div [ class "card-title-row" ]
+                    [ span [ class "card-title" ] [ text app.title ]
+                    , span [ class "card-arrow", attribute "aria-hidden" "true" ] [ text "↗" ]
+                    ]
+                , if String.isEmpty app.description then
+                    text ""
+
+                  else
+                    p [ class "card-desc" ] [ text app.description ]
+                ]
+            ]
+        ]
+
+
+viewCardIcon : App -> Html Msg
+viewCardIcon app =
+    let
+        iconUrl =
+            resolveIconUrl app.icon
+
+        faviconTrimmed =
+            String.trim app.favicon
+
+        faviconUrl =
+            if String.isEmpty faviconTrimmed then
+                Nothing
+
+            else
+                Just (Maybe.withDefault faviconTrimmed (resolveIconUrl faviconTrimmed))
+
+        imgSource =
+            case faviconUrl of
+                Just u ->
+                    Just u
+
+                Nothing ->
+                    case iconUrl of
+                        Just u ->
+                            Just u
+
+                        Nothing ->
+                            let
+                                host =
+                                    hostOf app.url
+                            in
+                            if String.isEmpty host || localHost host then
+                                Nothing
+
+                            else
+                                Just (originOf app.url ++ "/favicon.ico")
+
+        fallback =
+            case iconUrl of
+                Nothing ->
+                    if String.isEmpty (String.trim app.icon) then
+                        span [ class "card-fallback", attribute "aria-hidden" "true" ] [ text (initialFor app.title) ]
+
+                    else
+                        span [ class "card-emoji", attribute "aria-hidden" "true" ] [ text app.icon ]
+
+                Just _ ->
+                    span [ class "card-fallback", attribute "aria-hidden" "true" ] [ text (initialFor app.title) ]
     in
-    if String.isEmpty source then
-        text ""
+    span [ class "card-icon" ]
+        [ fallback
+        , case imgSource of
+            Just source ->
+                img
+                    [ class "card-favicon"
+                    , src source
+                    , alt ""
+                    , attribute "loading" "lazy"
+                    ]
+                    []
+
+            Nothing ->
+                text ""
+        ]
+
+
+resolveIconUrl : String -> Maybe String
+resolveIconUrl raw =
+    let
+        s =
+            String.trim raw
+    in
+    if String.startsWith "di:" s then
+        let
+            slug =
+                String.dropLeft 3 s
+        in
+        if String.isEmpty slug then
+            Nothing
+
+        else
+            Just ("https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/" ++ slug ++ ".svg")
+
+    else if String.startsWith "sh:" s then
+        let
+            slug =
+                String.dropLeft 3 s
+        in
+        if String.isEmpty slug then
+            Nothing
+
+        else
+            Just ("https://cdn.jsdelivr.net/gh/selfhst/icons/svg/" ++ slug ++ ".svg")
+
+    else if String.startsWith "si:" s then
+        let
+            slug =
+                String.dropLeft 3 s
+        in
+        if String.isEmpty slug then
+            Nothing
+
+        else
+            Just ("https://cdn.simpleicons.org/" ++ slug)
+
+    else if String.startsWith "http://" s || String.startsWith "https://" s then
+        Just s
 
     else
-        img
-            [ class "card-favicon"
-            , src source
-            , alt ""
-            , attribute "loading" "lazy"
-            ]
-            []
+        Nothing
+
+
+initialFor : String -> String
+initialFor title =
+    let
+        trimmed =
+            String.trim title
+    in
+    if String.isEmpty trimmed then
+        "•"
+
+    else
+        String.toUpper (String.left 1 trimmed)
 
 
 originOf : String -> String
@@ -846,8 +1163,8 @@ privateIp octets =
 
 
 inRange : Int -> Int -> String -> Bool
-inRange lo hi value =
-    case String.toInt value of
+inRange lo hi raw =
+    case String.toInt raw of
         Just n ->
             n >= lo && n <= hi
 
@@ -964,16 +1281,23 @@ encodeCategory category =
 encodeApp : App -> E.Value
 encodeApp app =
     E.object
-        [ ( "id", E.string app.id )
-        , ( "title", E.string app.title )
-        , ( "description", E.string app.description )
-        , ( "icon", E.string app.icon )
-        ]
+        ([ ( "id", E.string app.id )
+         , ( "title", E.string app.title )
+         , ( "description", E.string app.description )
+         , ( "icon", E.string app.icon )
+         ]
+            ++ (if String.isEmpty app.favicon then
+                    []
+
+                else
+                    [ ( "favicon", E.string app.favicon ) ]
+               )
+        )
 
 
 encodeScene : String -> E.Value
-encodeScene id =
-    E.object [ ( "type", E.string "scene" ), ( "id", E.string id ) ]
+encodeScene sceneId =
+    E.object [ ( "type", E.string "scene" ), ( "id", E.string sceneId ) ]
 
 
 encodeAuth : Model -> E.Value

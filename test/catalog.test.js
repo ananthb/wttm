@@ -32,7 +32,9 @@ function categories(apps, email, audience = ["everyone"]) {
 test("a mixed group exposes only visible destinations and preserves order", () => {
   const cards = categories([publicLink, group])[0].apps;
   assert.deepEqual(cards, [publicLink, { ...publicLink, groupTitle: "Pages" }]);
-  assert.deepEqual(categories([group], editor)[0].apps, [group]);
+  assert.deepEqual(categories([group], editor)[0].apps, [
+    { ...group, description: "", url: publicLink.url },
+  ]);
 });
 
 test("empty groups and their empty categories disappear", () => {
@@ -44,7 +46,7 @@ test("group visibility gates children and defaults to the category audience", ()
   const restricted = { ...group, audience: ["editors"], apps: [{ ...publicLink, audience: ["everyone"] }] };
   assert.deepEqual(categories([restricted]), []);
   assert.deepEqual(categories([group], null, ["editors"]), []);
-  assert.deepEqual(categories([group], editor, ["editors"])[0].apps, [group]);
+  assert.deepEqual(categories([group], editor, ["editors"])[0].apps[0].apps, group.apps);
 });
 
 test("an explicit group audience overrides the category default", () => {
@@ -64,13 +66,16 @@ test("a member can see a shared group without receiving editor-only destinations
         audience: ["members"],
         apps: [{
           ...group,
-          apps: [publicLink, { ...publicLink, id: "second" }, privateLink],
+          apps: [privateLink, publicLink, { ...publicLink, id: "second" }],
         }],
       }],
     }),
   };
   const result = buildCatalog(env, member);
-  assert.equal(result.categories[0].apps[0].apps.length, 2);
+  const card = result.categories[0].apps[0];
+  assert.equal(card.apps.length, 2);
+  assert.equal(card.url, publicLink.url);
+  assert.equal(card.description, "");
   assert.ok(!JSON.stringify(result).includes(privateLink.url));
   assert.deepEqual(buildCatalog(env, null).categories, []);
 });

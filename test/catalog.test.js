@@ -44,3 +44,24 @@ test("an explicit group audience overrides the category default", () => {
     { ...publicLink, groupTitle: "Pages" },
   ]);
 });
+
+test("a member can see a shared group without receiving editor-only destinations", () => {
+  const member = "member@example.com";
+  const env = {
+    WTTM_ACCESS: JSON.stringify({ [member]: ["everyone", "members"] }),
+    WTTM_CATALOG: JSON.stringify({
+      categories: [{
+        id: "media",
+        audience: ["members"],
+        apps: [{
+          ...group,
+          apps: [publicLink, { ...publicLink, id: "second" }, privateLink],
+        }],
+      }],
+    }),
+  };
+  const result = buildCatalog(env, member);
+  assert.equal(result.categories[0].apps[0].apps.length, 2);
+  assert.ok(!JSON.stringify(result).includes(privateLink.url));
+  assert.deepEqual(buildCatalog(env, null).categories, []);
+});

@@ -33,6 +33,19 @@ and never committed here. Both are absent in a clone, so a visitor gets the
 example catalog in `functions/catalog.json`. No emails and no infra hostnames
 live in this repository.
 
+### Grouping links
+
+An entry in a category's `apps` can be a link or a group with its own unique
+`id`, `title`, optional `description` and `icon`, and an `apps` list of ordinary
+links. See **Screening Room** in `functions/catalog.json` for a complete example.
+Groups occupy one card. Simple view shows the links directly and searches both
+the group and its links. In 3D, click or tap the card to choose a destination.
+
+A group inherits the category audience unless it sets its own. Each link
+inherits the group audience unless it specifies one. The visitor must match
+both the group and the link. The Function removes empty groups and shows a
+single remaining link as a normal card.
+
 ## Demo and instances
 
 <https://wttm-demo.pages.dev> is the public demo. Cloudflare Pages builds it

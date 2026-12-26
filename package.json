@@ -6,6 +6,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node --test",
     "build": "node build.mjs",
     "dev": "node build.mjs && npx --yes wrangler pages dev dist --compatibility-date=2025-01-01",
     "deploy": "npx --yes wrangler pages deploy dist"

@@ -836,6 +836,7 @@ class WttmScene extends HTMLElement {
   }
 
   handleKeyDown(e) {
+    if (e.target?.closest?.(".group-dialog")) return;
     const tag = e.target?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
@@ -916,6 +917,7 @@ class WttmScene extends HTMLElement {
   }
 
   handlePointerUp(e) {
+    if (e.target?.closest?.(".group-dialog")) return;
     if (e.pointerType === "touch") {
       const dragged = this.touchDrag && this.touchDrag.moved > 12;
       this.touchDrag = null;
@@ -947,6 +949,10 @@ class WttmScene extends HTMLElement {
     if (kind === "pill") {
       this.emit({ type: "pill", pill: hit.userData.id });
     } else if (kind === "app" && this.stage === "inside") {
+      if (hit.userData.app.group) {
+        this.keys = {};
+        if (this.locked) document.exitPointerLock();
+      }
       this.emit({ type: "open", id: hit.userData.id });
     } else if (kind === "login") {
       this.emit({ type: "login" });
@@ -1025,7 +1031,8 @@ class WttmScene extends HTMLElement {
     }
     const u = hit.userData;
     if (u.kind === "app" && this.stage === "inside") {
-      this.setPropHint(`[CLICK] Open ${u.app?.title || "app"}`);
+      const action = u.app.group ? "Choose a link in" : "Open";
+      this.setPropHint(`[CLICK] ${action} ${u.app.title}`);
     } else if (u.kind === "prop" && this.stage === "inside") {
       this.setPropHint(`[CLICK] Inspect ${u.label || "object"}`);
     } else if (u.kind === "login" && this.stage === "inside") {

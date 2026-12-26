@@ -1240,6 +1240,75 @@ wttm-scene canvas {
   overflow: hidden;
 }
 
+/* A group occupies one card, with a separate target for each destination. */
+.card-group .card-link {
+  padding-bottom: 0.65rem;
+}
+
+.group-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0 0.95rem 0.85rem;
+}
+
+.group-links a,
+.group-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.7rem;
+  color: var(--text);
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: 500 0.85rem/1.35 var(--font-sans);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.group-links a:hover,
+.group-dialog button:hover {
+  color: var(--accent-bright);
+  border-color: var(--border-hover);
+}
+
+.group-links a:focus-visible,
+.group-dialog button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}
+
+.group-links span {
+  color: var(--accent);
+}
+
+.group-dialog {
+  width: min(24rem, 90vw);
+  padding: 1.2rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius);
+  font-family: var(--font-sans);
+}
+
+.group-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+.group-dialog h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.85rem;
+}
+
+.group-dialog .group-links {
+  padding: 0 0 1rem;
+  flex-direction: column;
+}
+
 /* Empty search state */
 .flat-empty {
   margin: 2.5rem auto 3rem;

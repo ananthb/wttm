@@ -258,7 +258,14 @@ async function boot() {
     }
   };
   const root = document.getElementById("app") || document.body;
+  // Open each Elm-rendered dialog once. Escape closes it before Elm removes it.
+  const openedDialogs = new WeakSet();
   new MutationObserver(() => {
+    const dialog = root.querySelector(".group-dialog");
+    if (dialog && !openedDialogs.has(dialog)) {
+      openedDialogs.add(dialog);
+      dialog.showModal();
+    }
     flush();
     applyRain();
     syncLoadedIcons();

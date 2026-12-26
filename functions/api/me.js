@@ -1,4 +1,4 @@
-import defaultCatalog from "../catalog.json";
+import defaultCatalog from "../catalog.json" with { type: "json" };
 
 // The catalog is public. A visitor may also log in (Access, at /login); the
 // Function then verifies the Access JWT from the CF_Authorization cookie itself,
@@ -27,6 +27,19 @@ function visible(entry, fallback, audiences) {
   return list.some((a) => audiences.includes(a));
 }
 
+function visibleCards(entries, categoryAudience, audiences) {
+  return entries.flatMap((entry) => {
+    if (!visible(entry, categoryAudience, audiences)) return [];
+    if (!Array.isArray(entry.apps)) return [entry];
+
+    const groupAudience = entry.audience ?? categoryAudience;
+    const apps = entry.apps.filter((app) => visible(app, groupAudience, audiences));
+    if (apps.length === 0) return [];
+    if (apps.length === 1) return [{ ...apps[0], groupTitle: entry.title }];
+    return [{ ...entry, apps }];
+  });
+}
+
 function filter(catalog, audiences) {
   return {
     title: catalog.title,
@@ -39,9 +52,7 @@ function filter(catalog, audiences) {
           label: category.label,
           icon: category.icon ?? "",
           tier: category.tier ?? 0,
-          apps: (category.apps ?? []).filter((app) =>
-            visible(app, categoryAudience, audiences)
-          ),
+          apps: visibleCards(category.apps ?? [], categoryAudience, audiences),
         };
       })
       .filter((category) => category.apps.length > 0),

@@ -27,8 +27,16 @@
       "tier": 0,
       "audience": ["everyone"],
       "apps": [
-        { "id": "dozer", "title": "Dozer", "description": "Watch", "url": "https://example.com/watch", "icon": "di:jellyfin", "audience": ["everyone"] },
-        { "id": "switch", "title": "Switch", "description": "Requests", "url": "https://example.com/requests", "icon": "di:overseerr", "audience": ["everyone"] }
+        {
+          "id": "screening-room",
+          "title": "Screening Room",
+          "description": "Watch a film or request one",
+          "icon": "▶",
+          "apps": [
+            { "id": "dozer", "title": "Dozer", "description": "Watch", "url": "https://example.com/watch", "icon": "di:jellyfin" },
+            { "id": "switch", "title": "Switch", "description": "Requests", "url": "https://example.com/requests", "icon": "di:overseerr" }
+          ]
+        }
       ]
     },
     {

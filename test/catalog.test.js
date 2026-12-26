@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildCatalog } from "../functions/api/me.js";
+
+const publicLink = { id: "site", title: "Site", url: "https://example.com" };
+const privateLink = {
+  id: "admin",
+  title: "Admin",
+  url: "https://example.com/admin",
+  audience: ["editors"],
+};
+const group = { id: "pages", title: "Pages", apps: [publicLink, privateLink] };
+const editor = "editor@example.com";
+
+function categories(apps, email, audience = ["everyone"]) {
+  const env = {
+    WTTM_CATALOG: JSON.stringify({ categories: [{ id: "sites", apps, audience }] }),
+    WTTM_ACCESS: JSON.stringify({ [editor]: ["everyone", "editors"] }),
+  };
+  return buildCatalog(env, email).categories;
+}
+
+test("a mixed group exposes only visible destinations and preserves order", () => {
+  const cards = categories([publicLink, group])[0].apps;
+  assert.deepEqual(cards, [publicLink, { ...publicLink, groupTitle: "Pages" }]);
+  assert.deepEqual(categories([group], editor)[0].apps, [group]);
+});
+
+test("empty groups and their empty categories disappear", () => {
+  assert.deepEqual(categories([{ ...group, apps: [privateLink] }]), []);
+  assert.deepEqual(categories([{ ...group, apps: [] }], editor), []);
+});
+
+test("group visibility gates children and defaults to the category audience", () => {
+  const restricted = { ...group, audience: ["editors"], apps: [{ ...publicLink, audience: ["everyone"] }] };
+  assert.deepEqual(categories([restricted]), []);
+  assert.deepEqual(categories([group], null, ["editors"]), []);
+  assert.deepEqual(categories([group], editor, ["editors"])[0].apps, [group]);
+});
+
+test("an explicit group audience overrides the category default", () => {
+  const shared = { ...group, audience: ["everyone"] };
+  assert.deepEqual(categories([shared], null, ["editors"])[0].apps, [
+    { ...publicLink, groupTitle: "Pages" },
+  ]);
+});

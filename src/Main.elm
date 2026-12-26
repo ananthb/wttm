@@ -68,6 +68,15 @@ type alias App =
     , url : String
     , icon : String
     , favicon : String
+    , groupTitle : String
+    , links : List Link
+    }
+
+
+type alias Link =
+    { title : String
+    , description : String
+    , url : String
     }
 
 
@@ -120,6 +129,7 @@ type alias Model =
     , rainEnabled : Bool
     , settingsOpen : Bool
     , query : String
+    , group : Maybe App
     }
 
 
@@ -162,6 +172,7 @@ init flags =
             , rainEnabled = flags.rainEnabled
             , settingsOpen = False
             , query = ""
+            , group = Nothing
             }
     in
     ( model
@@ -214,6 +225,7 @@ type Msg
     | ToggleRain
     | SetQuery String
     | ClearQuery
+    | CloseGroup
     | EscapePressed
     | DismissBlue
     | Touch String Bool
@@ -245,6 +257,9 @@ update msg model =
 
         SetQuery q ->
             ( { model | query = q }, Cmd.none )
+
+        CloseGroup ->
+            ( { model | group = Nothing }, Cmd.none )
 
         ClearQuery ->
             ( { model | query = "" }, Cmd.none )
@@ -364,7 +379,7 @@ handleScene event model =
             ( model, Cmd.none )
 
         Open appId ->
-            ( model, openApp appId model )
+            openApp appId model
 
         Login ->
             ( model, navigate "/login" )
@@ -431,19 +446,30 @@ sceneCmd model catalog =
            )
 
 
-openApp : String -> Model -> Cmd Msg
+openApp : String -> Model -> ( Model, Cmd Msg )
 openApp appId model =
     case model.status of
         Ready catalog ->
-            catalog.categories
-                |> List.concatMap .apps
-                |> List.filter (\app -> app.id == appId)
-                |> List.head
-                |> Maybe.map (\app -> openUrl app.url)
-                |> Maybe.withDefault Cmd.none
+            let
+                selected =
+                    catalog.categories
+                        |> List.concatMap .apps
+                        |> List.filter (\app -> app.id == appId)
+                        |> List.head
+            in
+            case selected of
+                Just app ->
+                    if List.isEmpty app.links then
+                        ( model, openUrl app.url )
+
+                    else
+                        ( { model | group = Just app }, Cmd.none )
+
+                Nothing ->
+                    ( model, Cmd.none )
 
         _ ->
-            Cmd.none
+            ( model, Cmd.none )
 
 
 
@@ -490,6 +516,7 @@ view model =
             div [ class "wttm scanlines vignette" ]
                 [ Html.node "wttm-scene" [ class "scene" ] []
                 , viewOverlay model
+                , Maybe.withDefault (text "") (Maybe.map viewGroupDialog model.group)
                 ]
 
 
@@ -907,7 +934,7 @@ filterCategories rawQuery categories =
                 else
                     let
                         matchedApps =
-                            List.filter (appMatches q) category.apps
+                            List.filterMap (matchApp q) category.apps
                     in
                     if List.isEmpty matchedApps then
                         Nothing
@@ -918,10 +945,24 @@ filterCategories rawQuery categories =
             categories
 
 
-appMatches : String -> App -> Bool
-appMatches q app =
-    String.contains q (String.toLower app.title)
-        || String.contains q (String.toLower app.description)
+matchApp : String -> App -> Maybe App
+matchApp q app =
+    let
+        matches item =
+            String.contains q (String.toLower item.title)
+                || String.contains q (String.toLower item.description)
+
+        links =
+            List.filter matches app.links
+    in
+    if matches app || String.contains q (String.toLower app.groupTitle) then
+        Just app
+
+    else if List.isEmpty links then
+        Nothing
+
+    else
+        Just { app | links = links }
 
 
 viewFlatCategory : Category -> Html Msg
@@ -944,26 +985,66 @@ viewFlatCategory category =
 
 viewAppCard : App -> Html Msg
 viewAppCard app =
-    li [ class "card" ]
-        [ a
-            [ class "card-link"
-            , href app.url
-            , target "_blank"
-            , rel "noopener noreferrer"
-            ]
-            [ viewCardIcon app
-            , div [ class "card-content" ]
-                [ div [ class "card-title-row" ]
-                    [ span [ class "card-title" ] [ text app.title ]
-                    , span [ class "card-arrow", attribute "aria-hidden" "true" ] [ text "↗" ]
-                    ]
-                , if String.isEmpty app.description then
-                    text ""
-
-                  else
-                    p [ class "card-desc" ] [ text app.description ]
+    if List.isEmpty app.links then
+        li [ class "card" ]
+            [ a
+                [ class "card-link"
+                , href app.url
+                , target "_blank"
+                , rel "noopener noreferrer"
                 ]
+                (cardContent app [ span [ class "card-arrow", attribute "aria-hidden" "true" ] [ text "↗" ] ])
             ]
+
+    else
+        li [ class "card card-group" ]
+            [ div [ class "card-link" ] (cardContent app [])
+            , viewLinks app.links
+            ]
+
+
+cardContent : App -> List (Html Msg) -> List (Html Msg)
+cardContent app arrow =
+    [ viewCardIcon app
+    , div [ class "card-content" ]
+        [ div [ class "card-title-row" ]
+            (span [ class "card-title" ] [ text app.title ] :: arrow)
+        , if String.isEmpty app.description then
+            text ""
+
+          else
+            p [ class "card-desc" ] [ text app.description ]
+        ]
+    ]
+
+
+viewLinks : List Link -> Html Msg
+viewLinks links =
+    div [ class "group-links" ]
+        (List.map
+            (\link ->
+                a
+                    [ href link.url
+                    , target "_blank"
+                    , rel "noopener noreferrer"
+                    , attribute "title" link.description
+                    ]
+                    [ text link.title, span [ attribute "aria-hidden" "true" ] [ text "↗" ] ]
+            )
+            links
+        )
+
+
+viewGroupDialog : App -> Html Msg
+viewGroupDialog app =
+    Html.node "dialog"
+        [ class "group-dialog"
+        , attribute "aria-labelledby" "group-title"
+        , on "close" (D.succeed CloseGroup)
+        ]
+        [ h2 [ id "group-title" ] [ text app.title ]
+        , viewLinks app.links
+        , button [ type_ "button", onClick CloseGroup ] [ text "Close" ]
         ]
 
 
@@ -1200,13 +1281,31 @@ categoryDecoder =
 
 appDecoder : D.Decoder App
 appDecoder =
-    D.map6 App
+    D.map8 App
         (D.field "id" D.string)
         (D.field "title" D.string)
-        (D.field "description" D.string)
-        (D.field "url" D.string)
+        (D.oneOf [ D.field "description" D.string, D.succeed "" ])
+        (D.oneOf [ D.field "url" D.string, D.succeed "" ])
         (D.oneOf [ D.field "icon" D.string, D.succeed "" ])
         (D.oneOf [ D.field "favicon" D.string, D.succeed "" ])
+        (D.oneOf [ D.field "groupTitle" D.string, D.succeed "" ])
+        (D.oneOf [ D.field "apps" (D.list linkDecoder), D.succeed [] ])
+        |> D.andThen
+            (\app ->
+                if List.isEmpty app.links && String.isEmpty app.url then
+                    D.fail "Missing app URL or group links"
+
+                else
+                    D.succeed app
+            )
+
+
+linkDecoder : D.Decoder Link
+linkDecoder =
+    D.map3 Link
+        (D.field "title" D.string)
+        (D.oneOf [ D.field "description" D.string, D.succeed "" ])
+        (D.field "url" D.string)
 
 
 type SceneEvent
@@ -1285,6 +1384,7 @@ encodeApp app =
          , ( "title", E.string app.title )
          , ( "description", E.string app.description )
          , ( "icon", E.string app.icon )
+         , ( "group", E.bool (not (List.isEmpty app.links)) )
          ]
             ++ (if String.isEmpty app.favicon then
                     []

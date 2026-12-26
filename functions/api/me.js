@@ -1,4 +1,4 @@
-import defaultCatalog from "../catalog.json" with { type: "json" };
+import defaultCatalog from "../catalog.json";
 
 // The catalog is public. A visitor may also log in (Access, at /login); the
 // Function then verifies the Access JWT from the CF_Authorization cookie itself,

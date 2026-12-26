@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildCatalog } from "../functions/api/me.js";
+import { build } from "esbuild";
+
+// Bundle the JSON import the same way Pages does before loading the Function in Node.
+const { outputFiles } = await build({
+  entryPoints: ["functions/api/me.js"],
+  bundle: true,
+  format: "esm",
+  write: false,
+});
+const { buildCatalog } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
 
 const publicLink = { id: "site", title: "Site", url: "https://example.com" };
 const privateLink = {

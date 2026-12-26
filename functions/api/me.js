@@ -36,7 +36,8 @@ function visibleCards(entries, categoryAudience, audiences) {
     const apps = entry.apps.filter((app) => visible(app, groupAudience, audiences));
     if (apps.length === 0) return [];
     if (apps.length === 1) return [{ ...apps[0], groupTitle: entry.title }];
-    return [{ ...entry, apps }];
+    // Cached clients require a direct link. Only use an authorized destination.
+    return [{ ...entry, description: entry.description ?? "", url: apps[0].url, apps }];
   });
 }
 
